@@ -102,6 +102,36 @@ for (const versions of [1, 2])
         viewer.headers.get("content-security-policy")!,
         /frame-ancestors 'none'/,
       );
+      const vk = origin + "/vk/";
+      assert.equal((await fetch(api + "/vk/")).status, 401);
+      const vkShell = await fetch(vk + "?vk_user_id=123&sign=private");
+      const shellHtml = await vkShell.text();
+      assert.match(shellHtml, /VKWebAppInit/);
+      assert.match(shellHtml, /VKWebAppChangeFragment/);
+      assert.doesNotMatch(shellHtml, /private|vk_user_id/);
+      assert.match(
+        vkShell.headers.get("content-security-policy")!,
+        /frame-ancestors https:\/\/vk\.com https:\/\/vk\.ru /,
+      );
+      const sdk = await fetch(vk + "bridge.js");
+      assert.match(sdk.headers.get("content-type")!, /javascript/);
+      assert.match(await sdk.text(), /window.vkBridge/);
+      const vkURL = vk + "view/" + token + "/";
+      const vkViewer = await fetch(vkURL);
+      assert.match(
+        vkViewer.headers.get("content-security-policy")!,
+        /frame-ancestors 'self' https:\/\/vk\.com/,
+      );
+      const vkContent = await vkViewer.text();
+      assert.match(vkContent, /sandbox="allow-scripts"/);
+      assert.ok(vkContent.includes(vkURL + "r1/index.html"));
+      const vkResource = await fetch(vkURL + "r1/index.html");
+      const policy = vkResource.headers.get("content-security-policy")!;
+      assert.match(policy, /sandbox allow-scripts/);
+      assert.match(policy, /frame-ancestors 'self' https:\/\/vk\.com/);
+      assert.doesNotMatch(policy, /telegram\.org|allow-same-origin/);
+      assert.equal(await vkResource.text(), "hello");
+      assert.equal((await fetch(vk + "view/bad/")).status, 404);
       const launch = origin + "/telegram/?tgWebAppStartParam=";
       assert.match(await (await fetch(launch)).text(), /Артефакты T3/);
       assert.equal((await fetch(launch + "bad")).status, 404);
@@ -153,6 +183,8 @@ for (const versions of [1, 2])
       assert.equal((await upload(1, files)).status, 409);
       assert.equal((await fetch(root + "index.html")).status, 404);
       assert.equal((await fetch(mobileRoot + "index.html")).status, 404);
+      assert.equal((await fetch(vkURL + "r1/index.html")).status, 404);
+      assert.match(await (await fetch(vkURL)).text(), /r2\/index.html/);
       assert.match(
         await (await fetch(launch + token)).text(),
         /r2\/index.html/,
@@ -199,6 +231,9 @@ for (const versions of [1, 2])
         store.sweep();
       } else await fetch(api + path, { method: "DELETE", headers });
       assert.equal(packs(), 0);
+      const gone = await fetch(vkURL);
+      assert.equal(gone.status, 404);
+      assert.match(await gone.text(), /Публикация недоступна/);
       const dead = await fetch(launch + token);
       assert.equal(dead.status, 404);
       assert.match(await dead.text(), /Публикация недоступна/);

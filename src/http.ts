@@ -1,3 +1,4 @@
+import { vkBridge, vkLaunch, vkMissing, vkParents, vkPrefix } from "./vk.ts";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream, openSync } from "node:fs";
 import type {
@@ -142,11 +143,15 @@ export function reader(store: Storage) {
   return route(async (req, res) => {
     const path = req.url!.split("?")[0]!;
     if (!["GET", "HEAD"].includes(req.method!)) missing();
+    if (path === "/vk/" || path === "/vk")
+      return vkLaunch(res, store.config.base);
+    if (path === "/vk/bridge.js") return vkBridge(res);
+    const vk = path.startsWith(vkPrefix);
     const launch = path === telegramPath;
     const assetPrefix = telegramPath + "files/";
     const telegram = launch || path.startsWith(assetPrefix);
-    const base = telegram ? assetPrefix : prefix;
-    const parents = telegram ? telegramOrigin : "";
+    const base = telegram ? assetPrefix : vk ? vkPrefix : prefix;
+    const parents = telegram ? telegramOrigin : vk ? vkParents : "";
     let token: string, suffix: string;
     if (launch) {
       const params = new URL(req.url!, "http://localhost").searchParams;
@@ -168,6 +173,8 @@ export function reader(store: Storage) {
     } catch (error) {
       if (launch && error instanceof Failure && error.status === 404)
         return telegramNotice(res, true);
+      if (vk && !suffix && error instanceof Failure && error.status === 404)
+        return vkMissing(res);
       throw error;
     }
     const files: Entry[] = JSON.parse(row.entries);
@@ -190,7 +197,7 @@ export function reader(store: Storage) {
         "Content-Security-Policy",
         "default-src 'none'; style-src 'unsafe-inline'; frame-src " +
           directory +
-          `; frame-ancestors ${telegram ? telegramOrigin : "'none'"}; base-uri 'none'; form-action 'none'; script-src 'nonce-${nonce}'`,
+          `; frame-ancestors ${vk ? "'self' " + vkParents : telegram ? telegramOrigin : "'none'"}; base-uri 'none'; form-action 'none'; script-src 'nonce-${nonce}'`,
       );
       const toolbar = row.view === "viewer" || !canView;
       res.end(`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
