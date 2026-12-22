@@ -1,0 +1,10 @@
+[Unit]
+Description=Artifact viewer TLS passthrough
+
+[Socket]
+ListenStream=203.0.113.10:9543
+FreeBind=yes
+NoDelay=yes
+
+[Install]
+WantedBy=sockets.target

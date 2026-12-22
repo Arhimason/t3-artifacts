@@ -1,0 +1,12 @@
+[Unit]
+Description=Artifact viewer reverse tunnel
+Requires=t3-artifacts-edge.socket
+After=t3-artifacts-edge.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --connections-max=64 127.0.0.1:19543
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes

@@ -1,0 +1,16 @@
+[Unit]
+Description=Artifact viewer reverse tunnel
+After=network-online.target t3-artifacts.service
+Wants=network-online.target t3-artifacts.service
+StartLimitIntervalSec=0
+
+[Service]
+User=t3relay
+ExecStart=/usr/bin/ssh -F /dev/null -NT -o "ProxyCommand=nc -X connect -x 192.0.2.20:7890 %%h %%p" -o UserKnownHostsFile=/etc/t3-artifacts-hosts -o StrictHostKeyChecking=yes -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o ConnectTimeout=8 -o IdentitiesOnly=yes -i /var/lib/t3-relay/tunnel -R 127.0.0.1:19543:127.0.0.1:9543 t3artifacts@203.0.113.10
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

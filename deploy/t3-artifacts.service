@@ -1,0 +1,21 @@
+[Unit]
+Description=Temporary web artifacts
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=t3artifacts
+ExecStart=/opt/t3-artifacts/node /opt/t3-artifacts/artifacts.mjs /etc/t3-artifacts/server.json
+StateDirectory=t3-artifacts
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
+MemoryMax=320M
+
+[Install]
+WantedBy=multi-user.target

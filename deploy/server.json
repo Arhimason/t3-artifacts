@@ -1,0 +1,13 @@
+{
+  "directory": "/var/lib/t3-artifacts",
+  "keyFile": "/etc/t3-artifacts/api.token",
+  "base": "https://artifacts.example.org:9543/a/",
+  "quotaBytes": 1000000000,
+  "uploadBytes": 50000000,
+  "days": 7,
+  "versions": 1,
+  "viewer": { "host": "127.0.0.1", "port": 9543,
+    "tls": { "cert": "/etc/t3-artifacts/viewer.crt", "key": "/etc/t3-artifacts/viewer.key" } },
+  "api": { "host": "192.0.2.10", "port": 9544,
+    "tls": { "cert": "/etc/t3-artifacts/api.crt", "key": "/etc/t3-artifacts/api.key" } }
+}

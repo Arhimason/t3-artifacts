@@ -1,0 +1,12 @@
+
+Match User t3artifacts
+    AllowTcpForwarding remote
+    PermitListen 127.0.0.1:19543
+    AllowStreamLocalForwarding no
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    PermitTTY no
+    X11Forwarding no
+    AllowAgentForwarding no
+    ClientAliveInterval 5
+    ClientAliveCountMax 3
