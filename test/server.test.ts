@@ -102,7 +102,34 @@ for (const versions of [1, 2])
         viewer.headers.get("content-security-policy")!,
         /frame-ancestors 'none'/,
       );
+      const launch = origin + "/telegram/?tgWebAppStartParam=";
+      assert.match(await (await fetch(launch)).text(), /Артефакты T3/);
+      assert.equal((await fetch(launch + "bad")).status, 404);
+      assert.equal((await fetch(api + "/telegram/")).status, 401);
+      const mini = await fetch(launch + token + "&tgWebAppData=private");
+      const app = await mini.text();
+      assert.match(
+        mini.headers.get("content-security-policy")!,
+        /frame-ancestors https:\/\/web\.telegram\.org;/,
+      );
+      assert.doesNotMatch(app, /private/);
+      assert.match(app, /web_app_ready/);
+      assert.match(app, /sandbox="allow-scripts"/);
+      const mobileRoot = origin + "/telegram/files/" + token + "/r1/";
+      assert.ok(app.includes(mobileRoot + "index.html"));
+      const resource = await fetch(mobileRoot + "index.html");
+      assert.equal(await resource.text(), "hello");
+      assert.match(
+        resource.headers.get("content-security-policy")!,
+        /frame-ancestors 'self' https:\/\/web\.telegram\.org;/,
+      );
       const root = url + "r1/";
+      assert.doesNotMatch(
+        (await fetch(root + "index.html")).headers.get(
+          "content-security-policy",
+        )!,
+        /telegram\.org/,
+      );
       assert.equal(
         (await fetch(root + "index.html")).headers
           .get("content-security-policy")
@@ -125,6 +152,11 @@ for (const versions of [1, 2])
       assert.equal((await upload(1, updated)).status, 200);
       assert.equal((await upload(1, files)).status, 409);
       assert.equal((await fetch(root + "index.html")).status, 404);
+      assert.equal((await fetch(mobileRoot + "index.html")).status, 404);
+      assert.match(
+        await (await fetch(launch + token)).text(),
+        /r2\/index.html/,
+      );
       assert.equal(await (await fetch(url + "r2/index.html")).text(), "мир");
       const packs = () =>
         readdirSync(directory).filter((n) => n.endsWith(".pack")).length;
@@ -167,6 +199,9 @@ for (const versions of [1, 2])
         store.sweep();
       } else await fetch(api + path, { method: "DELETE", headers });
       assert.equal(packs(), 0);
+      const dead = await fetch(launch + token);
+      assert.equal(dead.status, 404);
+      assert.match(await dead.text(), /Публикация недоступна/);
       assert.equal((await fetch(url)).status, 404);
     },
   );

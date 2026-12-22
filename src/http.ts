@@ -7,6 +7,12 @@ import type {
 } from "node:http";
 import { extname } from "node:path";
 import { pipeline } from "node:stream/promises";
+import {
+  telegramNotice,
+  telegramOrigin,
+  telegramPath,
+  telegramReady,
+} from "./telegram.ts";
 import { Failure, permanent, Storage, type Entry } from "./storage.ts";
 
 const types: Record<string, string> = {
@@ -136,18 +142,40 @@ export function reader(store: Storage) {
   return route(async (req, res) => {
     const path = req.url!.split("?")[0]!;
     if (!["GET", "HEAD"].includes(req.method!)) missing();
-    if (!path.startsWith(prefix)) missing();
-    const match = /^([\w-]{43})\/(.*)$/.exec(path.slice(prefix.length));
-    if (!match) missing();
-    const token = match[1]!;
-    const suffix = match[2]!;
-    const row = store.resolve(token);
+    const launch = path === telegramPath;
+    const assetPrefix = telegramPath + "files/";
+    const telegram = launch || path.startsWith(assetPrefix);
+    const base = telegram ? assetPrefix : prefix;
+    const parents = telegram ? telegramOrigin : "";
+    let token: string, suffix: string;
+    if (launch) {
+      const params = new URL(req.url!, "http://localhost").searchParams;
+      const start = params.get("tgWebAppStartParam");
+      if (!start) return telegramNotice(res, false);
+      if (!/^[\w-]{43}$/.test(start)) return telegramNotice(res, true);
+      token = start;
+      suffix = "";
+    } else {
+      if (!path.startsWith(base)) missing();
+      const match = /^([\w-]{43})\/(.*)$/.exec(path.slice(base.length));
+      if (!match || (telegram && !match[2])) missing();
+      token = match[1]!;
+      suffix = match[2]!;
+    }
+    let row;
+    try {
+      row = store.resolve(token);
+    } catch (error) {
+      if (launch && error instanceof Failure && error.status === 404)
+        return telegramNotice(res, true);
+      throw error;
+    }
     const files: Entry[] = JSON.parse(row.entries);
     const root =
       files.length === 1
         ? files[0]!
         : files.find((f) => f.name === "index.html")!;
-    const site = store.config.base;
+    const site = new URL(base, store.config.base).href;
     const directory = site + token + "/r" + row.rev + "/";
     if (!suffix) {
       const title = escape(row.title);
@@ -162,7 +190,7 @@ export function reader(store: Storage) {
         "Content-Security-Policy",
         "default-src 'none'; style-src 'unsafe-inline'; frame-src " +
           directory +
-          `; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; script-src 'nonce-${nonce}'`,
+          `; frame-ancestors ${telegram ? telegramOrigin : "'none'"}; base-uri 'none'; form-action 'none'; script-src 'nonce-${nonce}'`,
       );
       const toolbar = row.view === "viewer" || !canView;
       res.end(`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -171,7 +199,7 @@ export function reader(store: Storage) {
 header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;padding:12px 18px;border-bottom:1px solid #ccd4df}
 b{margin-right:auto;overflow-wrap:anywhere}small{color:#50617a}a,button{color:#174d99;text-decoration:none}button{border:0;font:inherit;cursor:pointer;background:none;padding:6px}iframe{width:100%;flex:1;border:0;background:white}
 main{margin:auto;padding:36px;text-align:center}main a{display:block;padding:14px 24px;border-radius:10px;background:#174d99;color:white;overflow-wrap:anywhere}
-</style>${toolbar ? `<header><b>${title}</b><small>${row.expires === permanent ? "Бессрочно" : "До " + new Date(row.expires).toISOString().slice(0, 16).replace("T", " ") + " UTC"}</small>${canView && files.length === 1 ? `<a href="${url}?download">Скачать</a>` : ""}${canView ? '<button type="button" hidden>На весь экран</button>' : ""}</header>` : ""}
+</style>${telegram ? telegramReady(nonce) : ""}${toolbar ? `<header><b>${title}</b><small>${row.expires === permanent ? "Бессрочно" : "До " + new Date(row.expires).toISOString().slice(0, 16).replace("T", " ") + " UTC"}</small>${canView && files.length === 1 ? `<a href="${url}?download">Скачать</a>` : ""}${canView ? '<button type="button" hidden>На весь экран</button>' : ""}</header>` : ""}
 ${canView ? `<iframe sandbox="allow-scripts" title="${title}" src="${url}" allowfullscreen></iframe>` : `<main><a href="${url}?download">Скачать ${escape(root.name)}</a></main>`}
 ${
   toolbar && canView
@@ -207,7 +235,7 @@ if (document.fullscreenEnabled && frame.requestFullscreen) {
         "default-src 'none'",
         "base-uri 'none'",
         "form-action 'none'",
-        "frame-ancestors 'self'",
+        "frame-ancestors 'self'" + (parents ? " " + parents : ""),
         "script-src 'unsafe-inline' " + directory,
         "style-src 'unsafe-inline' " + directory,
         ...["img", "font", "media"].map(
